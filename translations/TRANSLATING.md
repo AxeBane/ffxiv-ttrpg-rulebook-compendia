@@ -11,6 +11,8 @@ Translations use Babele 2.9.1 or later and the FFXIV system's translation suppor
 
 Export Jobs when translating abilities granted by a job. Jobs contain embedded copies of their actions and traits, so translating only the separate Job Actions & Traits pack will not translate those copies. Translate both packs if you also want standalone actions to be localized.
 
+Standard Rulebook and Stormblood content share the same Companions & Pets, Items, Job Actions & Traits, and Jobs packs. Translation files created before module version 3.6.0 may have separate `axes-compendium-stb-*` filenames. Move those entries into the corresponding current translation file. Existing entry keys remain valid where the source folder path is unchanged.
+
 ## Translate values, preserve identifiers
 
 Keep JSON property names and entry identifiers unchanged. Translate the text values inside each entry. For example, preserve a job's generated lookup key and translate the `name` and `job_name` values beneath it.

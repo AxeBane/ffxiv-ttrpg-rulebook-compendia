@@ -1,9 +1,10 @@
 import { getTranslationKey } from "../../../systems/ffxiv/module/helpers/content-keys.mjs";
+import { replaceLegacyCompendiumReferences } from "./compendium-collections.mjs";
 
 const MODULE_ID = "ffxiv-ttrpg-core-rulebook-compendia";
 
 function sourceId(document, collection) {
-  const uuid = document?._stats?.compendiumSource ?? document?.flags?.core?.sourceId;
+  const uuid = replaceLegacyCompendiumReferences(document?._stats?.compendiumSource ?? document?.flags?.core?.sourceId);
   const prefix = `Compendium.${collection}.`;
   if (uuid?.startsWith(`Compendium.${MODULE_ID}.`) && !uuid.startsWith(prefix)) return null;
   return uuid?.startsWith(prefix) ? uuid.split(".").at(-1) : document?._id ?? document?.id;

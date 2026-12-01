@@ -1,4 +1,54 @@
+import { replaceLegacyCompendiumReferences } from "./compendium-collections.mjs";
+
 const MODULE_ID = "ffxiv-ttrpg-core-rulebook-compendia";
+
+function referenceUpdate(document, fields) {
+  const source = document.toObject();
+  const update = { _id: document.id };
+  let changed = false;
+  for (const field of fields) {
+    if (source[field] === undefined) continue;
+    const value = replaceLegacyCompendiumReferences(source[field]);
+    if (JSON.stringify(value) === JSON.stringify(source[field])) continue;
+    update[field] = value;
+    changed = true;
+  }
+  return changed ? update : null;
+}
+
+async function migrateWorldReferences() {
+  const documentFields = ["system", "flags"];
+  const effectFields = ["origin", "system", "flags"];
+  const itemUpdates = game.items.map(item => referenceUpdate(item, documentFields)).filter(Boolean);
+  const actorUpdates = game.actors.map(actor => referenceUpdate(actor, documentFields)).filter(Boolean);
+  const macroUpdates = game.macros.map(macro => referenceUpdate(macro, ["command", "flags"])).filter(Boolean);
+  if (itemUpdates.length) await CONFIG.Item.documentClass.updateDocuments(itemUpdates);
+  if (actorUpdates.length) await CONFIG.Actor.documentClass.updateDocuments(actorUpdates);
+  if (macroUpdates.length) await CONFIG.Macro.documentClass.updateDocuments(macroUpdates);
+
+  for (const item of game.items) {
+    const updates = item.effects.map(effect => referenceUpdate(effect, effectFields)).filter(Boolean);
+    if (updates.length) await item.updateEmbeddedDocuments("ActiveEffect", updates);
+  }
+  for (const actor of game.actors) {
+    const itemUpdates = actor.items.map(item => referenceUpdate(item, documentFields)).filter(Boolean);
+    const effectUpdates = actor.effects.map(effect => referenceUpdate(effect, effectFields)).filter(Boolean);
+    if (itemUpdates.length) await actor.updateEmbeddedDocuments("Item", itemUpdates);
+    if (effectUpdates.length) await actor.updateEmbeddedDocuments("ActiveEffect", effectUpdates);
+    for (const item of actor.items) {
+      const updates = item.effects.map(effect => referenceUpdate(effect, effectFields)).filter(Boolean);
+      if (updates.length) await item.updateEmbeddedDocuments("ActiveEffect", updates);
+    }
+  }
+  for (const journal of game.journal) {
+    const updates = journal.pages.map(page => referenceUpdate(page, ["text", "src", "video", "system", "flags"])).filter(Boolean);
+    if (updates.length) await journal.updateEmbeddedDocuments("JournalEntryPage", updates);
+  }
+  for (const table of game.tables) {
+    const updates = table.results.map(result => referenceUpdate(result, ["text", "documentCollection", "documentId", "flags"])).filter(Boolean);
+    if (updates.length) await table.updateEmbeddedDocuments("TableResult", updates);
+  }
+}
 
 Hooks.once("init", () => {
   game.settings.register(MODULE_ID, "rulebookFolderVersion", {
@@ -11,9 +61,10 @@ Hooks.once("init", () => {
 
 Hooks.once("ready", async () => {
   if (game.users.activeGM?.id !== game.user.id) return;
-  if (game.settings.get(MODULE_ID, "rulebookFolderVersion") >= 3) return;
+  if (game.settings.get(MODULE_ID, "rulebookFolderVersion") >= 4) return;
 
   try {
+    await migrateWorldReferences();
     const layout = [...game.modules.get(MODULE_ID).packFolders][0];
     const sourceFolders = new Set();
     const destinationFolders = new Set();
@@ -91,9 +142,19 @@ Hooks.once("ready", async () => {
       if (!hasPacks && !hasFolders) await folder.delete();
     }
 
-    await game.settings.set(MODULE_ID, "rulebookFolderVersion", 3);
+    const legacyNames = new Set(["Core Rulebook", "Stormblood Rulebook"]);
+    for (const folder of game.folders) {
+      if (folder.type !== "Compendium" || folder.folder?.id !== root.id || !legacyNames.has(folder.name)) continue;
+      const hasPacks = [...game.packs.values()].some(
+        pack => (pack.folder?.id ?? pack.config.folder) === folder.id,
+      );
+      const hasFolders = game.folders.some(child => child.folder?.id === folder.id);
+      if (!hasPacks && !hasFolders) await folder.delete();
+    }
+
+    await game.settings.set(MODULE_ID, "rulebookFolderVersion", 4);
   } catch (error) {
-    console.error(`${MODULE_ID} | Compendium folder migration failed`, error);
-    ui.notifications.error("Rulebook compendium folders could not be updated. See the console for details.");
+    console.error(`${MODULE_ID} | Rulebook compendium migration failed`, error);
+    ui.notifications.error("Rulebook compendia could not be updated. See the console for details.");
   }
 });

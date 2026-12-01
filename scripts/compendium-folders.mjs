@@ -45,7 +45,7 @@ async function migrateWorldReferences() {
     if (updates.length) await journal.updateEmbeddedDocuments("JournalEntryPage", updates);
   }
   for (const table of game.tables) {
-    const updates = table.results.map(result => referenceUpdate(result, ["text", "documentCollection", "documentId", "flags"])).filter(Boolean);
+    const updates = table.results.map(result => referenceUpdate(result, ["name", "description", "documentUuid", "flags"])).filter(Boolean);
     if (updates.length) await table.updateEmbeddedDocuments("TableResult", updates);
   }
 }
